@@ -188,3 +188,28 @@ main svg{width:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;str
 .domain-details dd{margin:0;font-weight:500}
 .domain-details .badge{display:table;margin-top:6px}
 @media(max-width:1000px){nav{gap:14px}.shell{flex-wrap:wrap}}
+
+/* Public analysis and review controls */
+.phish-result progress { display:block; width:100%; height:.75rem; margin:.55rem 0; accent-color:#287c70; }
+.phish-result .spinner { display:inline-block; width:1em; height:1em; margin:0 .35em 0 0; vertical-align:middle; }
+details.card summary { cursor:pointer; font-weight:600; }
+details.card form { display:grid; gap:.8rem; margin-top:1rem; }
+details.card input[type=text], details.card select { width:100%; min-width:0; box-sizing:border-box; }
+details.card button { justify-self:start; }
+.wrap { overflow-wrap:anywhere; }
+@media (max-width:600px) { .head-actions, .card .row { flex-wrap:wrap; } }
+@media (prefers-reduced-motion:reduce) { .spinner { animation:none; } }
+
+.phish-result .verdict { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; }
+.phish-result .verdict strong { font-size:1.15rem; }
+.phish-result .verdict span { font-size:.87rem; font-variant-numeric:tabular-nums; }
+.phish-result .verdict.alert { color:#ffa4a4; }
+.phish-result .verdict.caution { color:#ffd081; }
+.phish-result .verdict.alert + progress { accent-color:#f77777; }
+.phish-result .verdict.caution + progress { accent-color:#edb654; }
+.phish-result .advice { margin:.7rem 0; }
+.phish-result .destination { margin:.35rem 0; font-size:.9rem; overflow-wrap:anywhere; }
+.phish-result .destination bdi { font-weight:650; }
+.phish-result .hint { color:#aec0d5; }
+.rule-evidence { margin-top:.8rem; border-top:1px solid var(--border); padding-top:.7rem; font-size:.9rem; }
+.rule-evidence summary { color:var(--accent); cursor:pointer; }

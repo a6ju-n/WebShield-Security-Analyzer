@@ -17,6 +17,7 @@
         <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endif %}
       {% endfor %}
+      {% if is_admin %}<a href="{{ url_for('administration') }}">Admin</a>{% endif %}
       {% if not member %}<a href="/#how">How it works</a>{% endif %}
     </nav>
     {% if member %}

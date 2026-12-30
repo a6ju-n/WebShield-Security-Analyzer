@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import requests
+import urllib3
 import tldextract
 
 from .security_checks import ScanError, validate_url
@@ -50,12 +51,28 @@ def lookup_domain(value):
     now = datetime.now(timezone.utc)
     details = {"host": host, "name": domain, "checked": now.strftime("%Y-%m-%d %H:%M UTC")}
     try:
-        response = requests.get("https://rdap.org/domain/" + domain, timeout=(3, 5),
+        response = requests.get("https://rdap.org/domain/" + domain, timeout=(3, 5), allow_redirects=False,
                                 headers={"Accept": "application/rdap+json, application/json"})
-        if response.status_code == 404:
+        if response.status_code in (301,302,303,307,308):
+            # Registry referrals must use the same defensive outbound checks.
+            from .security_checks import check_host_allowed
+            from urllib.parse import urljoin
+            location = urlsplit(validate_url(urljoin("https://rdap.org/",response.headers["Location"])))
+            if location.scheme != "https" or location.username is not None or location.port not in (None,443):
+                raise ValueError("Invalid referral")
+            with urllib3.HTTPSConnectionPool(check_host_allowed(location.hostname),443,
+                    server_hostname=location.hostname,assert_hostname=location.hostname,cert_reqs="CERT_REQUIRED") as pool:
+                with pool.urlopen("GET",location.path, headers={"Host":location.hostname},
+                         redirect=False,retries=False,timeout=4,preload_content=False) as referred:
+                    if referred.status != 200:
+                        raise ValueError("RDAP referral unavailable")
+                    import json
+                    record = json.loads(referred.read(1024*1024))
+        elif response.status_code == 404:
             return dict(details, error="No public registration record was found for this domain.")
-        response.raise_for_status()
-        record = response.json()
+        else:
+            response.raise_for_status()
+            record = response.json()
         if record.get("ldhName", "").lower().rstrip(".") != domain:
             raise ValueError("Unexpected domain in registry response")
         created = event_time(record, "registration")
@@ -72,6 +89,6 @@ def lookup_domain(value):
             nameservers=sorted({ns["ldhName"].lower() for ns in record.get("nameservers") or []
                                 if ns.get("ldhName")}),
         )
-    except (requests.RequestException, ValueError, TypeError, AttributeError, KeyError, IndexError):
+    except (ScanError, urllib3.exceptions.HTTPError, OSError, requests.RequestException, ValueError, TypeError, AttributeError, KeyError, IndexError):
         details["error"] = "Registration details are unavailable. Try again later or check with your registrar."
     return details

@@ -1,0 +1,4 @@
+split,Phishing,Legitimate
+test,28362,83216
+train,129972,388115
+validation,28890,87065

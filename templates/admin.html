@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Administration{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Administration</h1><p>{{ total }} assessments &middot; {{ verified }} verified feedback records</p></div>
+<a class="btn" href="{{ url_for('admin_feedback') }}">Review feedback</a></div>
+<section class="card"><h2>Users</h2>
+<div class="table-wrap"><table><thead><tr><th>Account</th><th>Role</th><th>Scans</th><th>Access</th></tr></thead>
+<tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ u.role }}</td><td>{{ u.n }}</td>
+<td>{% if u.role == 'user' %}<form method="post">{{ token() }}<input type="hidden" name="target" value="{{ u.id }}">
+<button class="outline" name="action" value="{{ 'enable' if u.disabled else 'disable' }}">{{ 'Enable' if u.disabled else 'Disable' }}</button></form>{% else %}Administrator{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% if page > 1 %}<a href="?page={{ page-1 }}">Previous</a>{% endif %} {% if users|length == 100 %}<a href="?page={{ page+1 }}">Next</a>{% endif %}</section>
+<section class="card"><h2>Domain rules</h2><p>Exact host only. Rules appear beside the independent prediction.</p>
+<form class="row" method="post">{{ token() }}<input name="target" required aria-label="Hostname" placeholder="example.org">
+<select name="action" aria-label="Policy"><option value="block">Block</option><option value="allow">Allow</option></select><button class="btn">Save</button></form>
+{% for rule in rules %}<form class="row" method="post">{{ token() }}<input type="hidden" name="target" value="{{ rule.host }}">
+<span>{{ rule.host }} &middot; {{ rule.policy }}</span><button class="outline" name="action" value="remove">Remove</button></form>{% endfor %}</section>
+<section class="card"><h2>Model versions</h2><p>Selected model &middot; {{ current }}</p>
+<p class="hint">Run the local train-candidate command to evaluate approved feedback. Only validated or previously active versions can be activated.</p>
+{% for v in versions %}<p class="wrap"><strong>{{ v.name }}</strong> &middot; {{ v.state }} &middot; Validation {{ v.metrics }}</p>
+{% if v.state in ('validated','previous') %}<form method="post" data-confirm="Switch the model for all future predictions?">{{ token() }}<input type="hidden" name="target" value="{{ v.name }}">
+<button class="outline" name="action" value="activate">{{ 'Roll back' if v.state == 'previous' else 'Approve and activate' }}</button></form>{% endif %}{% endfor %}</section>
+<section class="card"><h2>Recent activity</h2>
+{% for log in logs %}<p>{{ log.created_at }} UTC &middot; User {{ log.actor }} &middot; {{ log.action }}</p>{% else %}<p>No recorded activity.</p>{% endfor %}
+<form method="post" data-confirm="Remove logs older than 90 days?">{{ token() }}<button class="outline" name="action" value="purge">Remove logs older than 90 days</button></form></section>
+{% endblock %}

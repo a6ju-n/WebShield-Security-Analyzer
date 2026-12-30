@@ -23,8 +23,21 @@
 </section>
 <section id="how">
   <h2>How it works</h2>
-  <p>WebShield examines the URL text for warning signs such as unusual domains, misleading keywords and suspicious symbols. Review the flagged indicators before deciding whether to open the link.</p>
+  <p>WebShield runs a local experimental model and checks URL text for warning signs such as unusual domains, misleading keywords and suspicious symbols. Review the flagged indicators before deciding whether to open the link.</p>
   <p>For a full website scan, log in and confirm you have permission to test the site. WebShield connects to the website and saves the report in your account.</p>
 </section>
+<details class="card">
+  <summary>Report an incorrect phishing result</summary>
+  <form method="post" action="{{ url_for('submit_feedback') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="feedbackUrl">URL (remove sensitive information first)</label>
+    <input id="feedbackUrl" name="url" type="text" required maxlength="2048" placeholder="https://example.com">
+    <label for="feedbackLabel">Correct classification</label>
+    <select id="feedbackLabel" name="label" required>
+      <option value="">Select label</option><option value="0">Phishing</option><option value="1">Legitimate</option>
+    </select>
+    <label class="check"><input type="checkbox" name="consent" value="1" required> I consent to storing the URL without credentials, query or fragment for administrator review.</label>
+    <button class="outline">Submit feedback</button>
+  </form>
+</details>
 {% endblock %}
-

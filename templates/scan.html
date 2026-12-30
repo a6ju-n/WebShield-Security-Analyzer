@@ -22,6 +22,7 @@
       <input type="checkbox" name="consent" id="consent" value="1">
       <span>I own this website or have permission to assess it.</span>
     </label>
+    <label class="check"><input type="checkbox" name="rdap" value="1"> Include registration details by sending the parent domain to RDAP.org (optional).</label>
     <p class="hint">Tip: enter a URL without <code>http(s)://</code> to also test whether HTTP redirects to HTTPS.</p>
   </form>
 </section>
@@ -29,7 +30,7 @@
 <section class="card">
   <h2>What gets checked</h2>
   <ul class="plain">
-    <li>Domain registration and expiry via RDAP.org for the submitted domain</li>
+    <li>Optional registration and expiry lookup via RDAP.org</li>
     <li>HTTPS usage and SSL/TLS certificate validity</li>
     <li>Headers: CSP, HSTS, X-Frame-Options, X-Content-Type-Options</li>
     <li>HTTP response status and redirect chain</li>

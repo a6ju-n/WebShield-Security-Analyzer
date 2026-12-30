@@ -64,3 +64,16 @@ desktop.ini
 *.tmp
 *.bak
 *.zip
+# Research score arrays and private migration backups
+*.npy
+*.db.backup
+*.db.backup-*
+ML/models/v32/external/
+
+*.npz
+*.parquet
+ML/models/candidates/
+ML/models/*/diagnostic_predictions*.csv
+ML/models/v22/*_thresholds.csv
+*.sqlite-*
+*.sqlite3-*

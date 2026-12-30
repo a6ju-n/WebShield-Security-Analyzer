@@ -10,6 +10,7 @@
   <div class="head-actions no-print">
     <button class="btn secondary" onclick="window.print()">Print</button>
     <a class="btn secondary" href="{{ url_for('report_download', scan_id=scan.id) }}">JSON</a>
+    <a class="btn secondary" href="{{ url_for('report_pdf', scan_id=scan.id) }}">PDF</a>
     <a class="btn" href="{{ url_for('scan_page', url=r.url) }}">Rescan</a>
   </div>
 </div>
@@ -81,6 +82,21 @@
   <p class="hint">Heuristics only. A flagged URL is not necessarily malicious, and a clean one is not guaranteed safe.</p>
 </section>
 
+<section class="card">
+  <h2>Plain-language explanation</h2>
+  {% if explanation %}
+    <p>{{ explanation.text }}</p>
+    <p class="hint">Source: {{ explanation.method }}. Guidance only; the deterministic score is unchanged.</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('report_explain', scan_id=scan.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="outline">Explain findings</button>
+  </form>
+</section>
+{% if r.configuration %}
+<section class="card"><h2>Cookie and cross-origin settings</h2>
+{% for detail in r.configuration %}<p>{{ detail }}</p>{% endfor %}</section>
+{% endif %}
 <section class="card two-col">
   <div>
     <h2>Redirect Chain</h2>

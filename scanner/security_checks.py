@@ -11,21 +11,20 @@ import ssl
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
-import requests
+from time import monotonic
 import urllib3
 
 from .phishing_detector import analyze_url
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-REQUEST_TIMEOUT = (5, 10)          # (connect, read) seconds
+
 SSL_TIMEOUT = 6
 MAX_REDIRECTS = 5
 USER_AGENT = "WebShield/1.0 (passive security scanner; non-intrusive)"
 REDIRECT_CODES = {301, 302, 303, 307, 308}
 # Private/loopback targets are blocked by default. Set WEBSHIELD_ALLOW_PRIVATE=1
 # to scan your own local/dev servers.
-ALLOW_PRIVATE = os.environ.get("WEBSHIELD_ALLOW_PRIVATE", "1") == "1"
+ALLOW_PRIVATE = os.environ.get("WEBSHIELD_ALLOW_PRIVATE", "0") == "1"
 
 HOST_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
@@ -53,11 +52,14 @@ def validate_url(raw):
         raise ScanError("Please enter a URL.")
     if len(raw) > 2048:
         raise ScanError("URL is too long (max 2048 characters).")
-    if re.search(r"\s", raw):
+    if re.search(r"[\s\x00-\x1f\x7f\\]", raw):
         raise ScanError("URL must not contain spaces.")
     if "://" not in raw:
         raw = "http://" + raw
-    parsed = urlparse(raw)
+    try:
+        parsed = urlparse(raw)
+    except ValueError as exc:
+        raise ScanError("Invalid URL.") from exc
     if parsed.scheme not in ("http", "https"):
         raise ScanError("Only http:// and https:// URLs can be scanned.")
     host = parsed.hostname
@@ -83,7 +85,7 @@ def check_host_allowed(host):
         raise ScanError(f"Could not resolve '{host}'. Check the domain name.")
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
-        blocked = (ip.is_private or ip.is_loopback or ip.is_link_local or
+        blocked = (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local or
                    ip.is_reserved or ip.is_multicast or ip.is_unspecified)
         if blocked and not ALLOW_PRIVATE:
             raise ScanError(
@@ -91,68 +93,88 @@ def check_host_allowed(host):
                 "local server, start WebShield with WEBSHIELD_ALLOW_PRIVATE=1.")
 
 
-# ------------------------------------------------------------------ network
+    if not infos:
+        raise ScanError("No address available.")
+    return str(ipaddress.ip_address(infos[0][4][0]))
+
+
+def configuration_summary(headers, cookies):
+    """Summaries only. Cookie values never enter the saved report."""
+    attributes = [{part.strip().lower().split("=",1)[0] for part in cookie.split(";")[1:]}
+                  for cookie in cookies]
+    counts = [f"{sum(attr in row for row in attributes)} with {attr}"
+              for attr in ("secure","httponly","samesite")]
+    cookie_note = f"{len(cookies)} Set-Cookie headers observed. " + ", ".join(counts) if cookies else "No Set-Cookie header observed."
+    origin = headers.get("access-control-allow-origin")
+    cors = "Wildcard origin" if origin == "*" else "Explicit origin value" if origin else "No allowed origin header"
+    credentials = headers.get("access-control-allow-credentials","").lower() == "true"
+    return [cookie_note, f"{cors} on this response. Credentials flag present and true: {credentials}. Review against intended access."]
+
+
 def fetch_with_redirects(start_url):
-    """GET the URL, following redirects manually (each hop is re-validated)."""
-    session = requests.Session()
-    headers = {"User-Agent": USER_AGENT, "Accept": "text/html,*/*;q=0.8"}
+    """Pin the validated IP for each connection while preserving TLS hostname verification."""
     chain, seen = [], set()
-    url, verify = start_url, True
+    url = start_url
     too_many = loop = False
-    resp = None
-
+    started = monotonic()
     while True:
-        check_host_allowed(urlparse(url).hostname)
+        parsed = urlparse(validate_url(url))
+        if parsed.username is not None or parsed.port == 0:
+            raise ScanError("Remove credentials and use a valid website port.")
+        if parsed.port not in (None,80,443) and not ALLOW_PRIVATE:
+            raise ScanError("Use standard HTTP or HTTPS ports for remote assessments.")
+        address = check_host_allowed(parsed.hostname)
+        https = parsed.scheme == "https"
+        port = parsed.port or (443 if https else 80)
+        remaining = 9 - (monotonic() - started)
+        if remaining <= 0:
+            raise ScanError("Assessment timed out.")
+        if https:
+            pool = urllib3.HTTPSConnectionPool(address, port, server_hostname=parsed.hostname,
+                      assert_hostname=parsed.hostname, cert_reqs=ssl.CERT_REQUIRED)
+        else:
+            pool = urllib3.HTTPConnectionPool(address, port)
+        path = parsed._replace(scheme="",netloc="",fragment="").geturl() or "/"
+        if not path.startswith("/"):
+            path = "/" + path
         try:
-            resp = session.get(url, headers=headers, timeout=REQUEST_TIMEOUT,
-                               allow_redirects=False, verify=verify, stream=True)
-        except requests.exceptions.SSLError:
-            if verify:            # retry without verification so headers can still be read
-                verify = False
-                continue
-            raise ScanError("SSL handshake failed.")
-        except requests.exceptions.Timeout:
-            raise ScanError("The request timed out.")
-        except requests.exceptions.ConnectionError:
-            raise ScanError("Could not connect to the website.")
-        except requests.exceptions.RequestException as exc:
-            raise ScanError(f"Request failed: {exc.__class__.__name__}")
-
-        resp.close()
-        chain.append({"url": url, "status": resp.status_code})
+            with pool:
+                response = pool.urlopen("GET", path, headers={"Host":parsed.netloc,"User-Agent":USER_AGENT},
+                                        timeout=urllib3.Timeout(total=remaining, connect=min(4,remaining)),
+                                        preload_content=False,redirect=False,retries=False)
+                try:
+                    status = response.status
+                    headers = {k.lower():v for k,v in response.headers.items()}
+                    summary = configuration_summary(headers,response.headers.getlist("Set-Cookie"))
+                finally:
+                    response.close()
+        except (urllib3.exceptions.HTTPError, OSError, ValueError) as exc:
+            raise ScanError("Connection failed or the TLS certificate could not be verified.") from exc
+        chain.append({"url":url,"status":status})
         seen.add(url)
-
-        location = resp.headers.get("Location")
-        if resp.status_code in REDIRECT_CODES and location:
-            nxt = urljoin(url, location)
-            if urlparse(nxt).scheme not in ("http", "https"):
-                break
-            if nxt in seen:
-                loop = True
-                break
-            if len(chain) > MAX_REDIRECTS:
-                too_many = True
-                break
-            url = nxt
-            continue
-        break
-
-    return {
-        "chain": chain,
-        "final_url": chain[-1]["url"],
-        "status_code": resp.status_code,
-        "headers": {k.lower(): v for k, v in resp.headers.items()},
-        "response_ms": round(resp.elapsed.total_seconds() * 1000),
-        "too_many_redirects": too_many,
-        "redirect_loop": loop,
-    }
+        if status not in REDIRECT_CODES or not headers.get("location"):
+            break
+        try:
+            nxt = validate_url(urljoin(url,headers["location"]))
+        except ValueError as exc:
+            raise ScanError("Invalid redirect.") from exc
+        if nxt in seen:
+            loop = True
+            break
+        if len(chain) > MAX_REDIRECTS:
+            too_many = True
+            break
+        url = nxt
+    return {"chain":chain, "final_url":url, "status_code":status, "headers":headers,
+            "response_ms":round((monotonic()-started)*1000), "configuration":summary,
+            "too_many_redirects":too_many,"redirect_loop":loop}
 
 
 def check_ssl(hostname, port=443):
     """Open a TLS connection and read certificate details."""
     ctx = ssl.create_default_context()
     try:
-        with socket.create_connection((hostname, port), timeout=SSL_TIMEOUT) as sock:
+        with socket.create_connection((check_host_allowed(hostname), port), timeout=SSL_TIMEOUT) as sock:
             with ctx.wrap_socket(sock, server_hostname=hostname) as tls:
                 cert = tls.getpeercert()
                 version = tls.version()
@@ -194,7 +216,6 @@ def run_scan(raw_url):
     """Run all checks and return a JSON-serialisable result dict."""
     start_url = validate_url(raw_url)
     start = urlparse(start_url)
-    check_host_allowed(start.hostname)
 
     fetch = fetch_with_redirects(start_url)
     final_url = fetch["final_url"]
@@ -350,6 +371,7 @@ def run_scan(raw_url):
         "hostname": final.hostname,
         "status_code": code,
         "response_ms": fetch["response_ms"],
+        "configuration": fetch.get("configuration", []),
         "redirect_chain": fetch["chain"],
         "ssl": ssl_info,
         "headers": {k: h[k] for k in shown if k in h},

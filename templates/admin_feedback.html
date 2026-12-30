@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Feedback Review{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Feedback review</h1><p class="muted">Human verification only. Approval does not retrain or activate any model.</p></div></div>
+<section class="card">
+  {% if feedback %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>URL (redacted)</th><th>Proposed label</th><th>Status</th><th>Review</th></tr></thead>
+    <tbody>
+    {% for f in feedback %}
+    <tr><td class="wrap">{{ f.url }}</td><td>{{ "Phishing" if f.proposed_label == 0 else "Legitimate" }}</td><td>{{ f.status }}</td>
+    <td>{% if f.status == 'pending' %}
+      <form method="post" action="{{ url_for('admin_review', feedback_id=f.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="outline" name="decision" value="approved">Approve</button>
+        <button class="outline" name="decision" value="rejected">Reject</button>
+      </form>
+      {% else %}{{ f.reviewed_at }}{% endif %}
+    </td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p>No feedback submitted yet.</p>{% endif %}
+  {% if page > 1 %}<a href="?page={{ page-1 }}">Previous</a>{% endif %}
+  {% if feedback|length == 200 %}<a href="?page={{ page+1 }}">Next</a>{% endif %}
+</section>
+{% endblock %}
