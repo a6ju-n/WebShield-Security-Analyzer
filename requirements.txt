@@ -8,7 +8,7 @@ pandas>=2.2
 numpy>=1.26
 
 # Machine Learning
-scikit-learn>=1.5
+scikit-learn==1.9.1
 joblib>=1.4
 
 # Data Visualization
@@ -20,3 +20,7 @@ jupyter>=1.1
 ipykernel>=6.29
 Flask-WTF>=1.2,<2
 WTForms>=3.1,<4
+# External evaluation and reporting
+pyarrow>=18
+reportlab>=4
+psutil>=6

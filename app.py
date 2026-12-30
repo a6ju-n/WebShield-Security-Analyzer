@@ -6,6 +6,8 @@ import secrets
 import sqlite3
 from time import time
 from functools import wraps
+from urllib.parse import urlsplit, urlunsplit
+import click
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -14,7 +16,8 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect,
 
 from database import db
 from scanner.domain import lookup_domain
-from scanner.phishing_detector import analyze_url
+from scanner.rate_limit import RateLimiter
+from ML.prediction_service import predict_url
 from scanner.security_checks import ScanError, run_scan, validate_url
 from flask_wtf.csrf import CSRFProtect, CSRFError
 
@@ -27,10 +30,14 @@ from forms import (
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=65536)
+app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SECURE=os.getenv("WEBSHIELD_HTTPS_DEPLOYMENT", "0") == "1", MAX_CONTENT_LENGTH=65536)
+rate_limiter = RateLimiter()
 logging.basicConfig(level=logging.INFO)
 
 db.init_db()
+from database import governance
+governance.register_baseline()
 
 
 def login_required(view):
@@ -44,6 +51,11 @@ def login_required(view):
 
 @app.before_request
 def expire_temporary_session():
+    if session.get("user_id"):
+        with db._connect() as conn:
+            row = conn.execute("SELECT disabled FROM users WHERE id=?", (session["user_id"],)).fetchone()
+        if row and row["disabled"]:
+            session.clear()
     if "expires_at" in session and time() >= session["expires_at"]:
         session.clear()
 
@@ -66,6 +78,16 @@ def redirect_anonymous_actions():
         return redirect(url_for("login"))
 
 
+@app.before_request
+def limit_public_actions():
+    limits = {"api_phishing_check": 60, "submit_feedback": 15, "login": 30, "register": 20, "scan_page": 12, "domain_page": 15, "report_explain": 6}
+    limit = limits.get(request.endpoint)
+    if request.method == "POST" and limit and not app.testing:
+        if not rate_limiter.allow((request.remote_addr, request.endpoint), limit):
+            response = jsonify(error="Too many requests. Try again in a minute.")
+            response.headers["Retry-After"] = "60"
+            return response, 429
+
 csrf = CSRFProtect(app)
 
 
@@ -73,6 +95,11 @@ csrf = CSRFProtect(app)
 def invalid_csrf(error):
     return "Form expired or invalid. Reload the page and try again.", 400
     
+
+@app.context_processor
+def navigation_permissions():
+    uid = session.get("user_id")
+    return {"is_admin": bool(uid and db.is_admin(uid))}
 
 @app.route("/")
 def index():
@@ -87,7 +114,7 @@ def domain_page():
     details = None
 
     if form.validate_on_submit():
-        details = lookup_domain(value)
+        details = lookup_domain(value) if os.getenv("WEBSHIELD_RDAP_ENABLED","1") == "1" else {"error":"External lookup disabled."}
 
     elif form.errors:
         details = {
@@ -135,7 +162,7 @@ def login():
 
             user = db.find_user(username)
 
-            if user and check_password_hash(
+            if user and not user["disabled"] and check_password_hash(
                 user["password_hash"], password
             ):
 
@@ -152,6 +179,8 @@ def login():
 
             session.clear()
             session["user_id"] = user_id
+            with db._connect() as conn:
+                governance.record(conn, user_id, "register" if registering else "login")
 
             if expires_at is not None:
                 session["expires_at"] = expires_at
@@ -204,11 +233,16 @@ def scan_page():
         flash(str(exc), "error")
         return render_template("scan.html", url=url), 400
     except Exception:  # unexpected - log it, keep the UI friendly
-        app.logger.exception("Unexpected scan failure for %s", url)
+        app.logger.error("Unexpected scan failure")
         flash("Unexpected error while scanning. Please try again.", "error")
         return render_template("scan.html", url=url), 500
 
-    result["domain"] = lookup_domain(result["url"])
+    if request.form.get("rdap") == "1" and os.getenv("WEBSHIELD_RDAP_ENABLED", "1") == "1":
+        result["domain"] = lookup_domain(result["url"])
+    else:
+        result["domain"] = {"error": "Optional external registration lookup skipped."}
+    from scanner.privacy import redact_scan
+    redact_scan(result)
     scan_id = db.save_scan(session["user_id"], result)
     return redirect(url_for("report", scan_id=scan_id))
 
@@ -227,7 +261,7 @@ def report(scan_id):
     scan = db.get_scan(session["user_id"], scan_id)
     if not scan:
         abort(404)
-    return render_template("report.html", scan=scan)
+    return render_template("report.html", scan=scan, explanation=scan["result"].get("explanation"))
 
 
 @app.route("/report/<int:scan_id>/download")
@@ -240,6 +274,35 @@ def report_download(scan_id):
     return Response(body, mimetype="application/json",
                     headers={"Content-Disposition": f"attachment; filename=webshield-report-{scan_id}.json"})
 
+
+@app.get("/report/<int:scan_id>/pdf")
+@login_required
+def report_pdf(scan_id):
+    scan = db.get_scan(session["user_id"], scan_id)
+    if not scan:
+        abort(404)
+    try:
+        from scanner.pdf_report import create_pdf
+        body = create_pdf(scan)
+    except ImportError:
+        flash("PDF reporting requires ReportLab. JSON download remains available.", "error")
+        return redirect(url_for("report", scan_id=scan_id))
+    return Response(body, mimetype="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename=webshield-report-{scan_id}.pdf"})
+
+
+@app.post("/report/<int:scan_id>/explain")
+@login_required
+def report_explain(scan_id):
+    scan = db.get_scan(session["user_id"], scan_id)
+    if not scan:
+        abort(404)
+    from scanner.explanations import explain_scan
+    explanation = explain_scan(scan["result"])
+    with db._connect() as conn:
+        conn.execute("UPDATE scans SET result_json=json_set(result_json, '$.explanation', json(?)) WHERE id=? AND user_id=?",
+                     (json.dumps(explanation), scan_id, session["user_id"]))
+    return render_template("report.html", scan=scan, explanation=explanation)
 
 @app.route("/history/<int:scan_id>/delete", methods=["POST"])
 @login_required
@@ -270,8 +333,97 @@ def api_phishing_check():
         return jsonify({"error": str(exc)}), 400
     except ValueError:
         return jsonify(error="Please enter a valid URL."), 400
-    return jsonify(analyze_url(url))
+    result = predict_url(url, governance.active())
+    result["domain_policy"] = governance.rule_for(urlsplit(url).hostname)
+    return jsonify(result)
 
+
+@app.cli.command("promote-admin")
+@click.argument("username")
+def promote_admin_command(username):
+    """Grant an existing permanent account admin access from the local console."""
+    if not db.promote_admin(username):
+        raise click.ClickException("Permanent user not found.")
+    click.echo("Administrator role granted.")
+
+
+def admin_required(view):
+    @wraps(view)
+    def protected(*args, **kwargs):
+        if not session.get("user_id"):
+            return redirect(url_for("login"))
+        if not db.is_admin(session["user_id"]):
+            abort(403)
+        return view(*args, **kwargs)
+    return protected
+
+
+@app.cli.command("train-candidate")
+def train_candidate_command():
+    """Train from eligible reviewed feedback and store a separate validation result."""
+    from ML.retraining import train_candidate
+    try:
+        click.echo(train_candidate())
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@app.route("/admin", methods=["GET","POST"])
+@admin_required
+def administration():
+    if request.method == "POST":
+        try:
+            governance.manage(session["user_id"], request.form.get("action",""), request.form.get("target",""))
+            flash("Change saved.", "success")
+        except (ValueError, OSError):
+            flash("Invalid selection or unavailable model.", "error")
+        return redirect(url_for("administration"))
+    page = min(100000, max(1, request.args.get("page",1,type=int)))
+    return render_template("admin.html", **governance.overview(page))
+
+
+@app.post("/feedback")
+def submit_feedback():
+    try:
+        raw = request.form.get("url", "")
+        label = int(request.form.get("label", "-1"))
+        if label not in (0, 1) or request.form.get("consent") != "1":
+            raise ValueError()
+        parsed = urlsplit(validate_url(raw))
+        host = parsed.hostname
+        authority = f"[{host}]" if ":" in host else host
+        if parsed.port is not None:
+            authority += f":{parsed.port}"
+        # Never store query, credentials or fragment. The form explains this limitation.
+        sanitized = urlunsplit((parsed.scheme, authority, parsed.path, "", ""))
+    except (ScanError, ValueError):
+        flash("Enter a valid URL, select a label and confirm feedback consent.", "error")
+        return redirect(url_for("index"))
+    if db.submit_feedback(sanitized, label):
+        flash("Feedback saved for administrator review. It will not train a model automatically.", "success")
+    else:
+        flash("That feedback is already in the review queue.", "success")
+    return redirect(url_for("index"))
+
+
+@app.get("/admin/feedback")
+@admin_required
+def admin_feedback():
+    page = min(100000, max(1, request.args.get("page",1,type=int)))
+    return render_template("admin_feedback.html", feedback=db.list_feedback(page), page=page)
+
+
+@app.post("/admin/feedback/<int:feedback_id>")
+@admin_required
+def admin_review(feedback_id):
+    decision = request.form.get("decision")
+    if decision not in ("approved", "rejected"):
+        abort(400)
+    if db.review_feedback(feedback_id, session["user_id"], decision):
+        flash("Review recorded. Models are unchanged.", "success")
+    else:
+        flash("Could not review: item already reviewed or conflicts with an approved label.", "error")
+    return redirect(url_for("admin_feedback"))
 
 @app.errorhandler(404)
 def not_found(_):
@@ -279,4 +431,6 @@ def not_found(_):
 
 
 if __name__ == "__main__":
+    if os.getenv("WEBSHIELD_EXPERIMENTAL_ML", "1") == "1":
+        predict_url("https://example.org", governance.active())
     app.run(host="127.0.0.1", port=5000)
