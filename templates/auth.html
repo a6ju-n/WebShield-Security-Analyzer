@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% set action = "Create account" if registering else "Log in" %}
+{% block title %}{{ action }}{% endblock %}
+{% block content %}
+<section class="card auth">
+  <h1>{{ action }}</h1>
+  <p class="muted">Scan websites and access your saved reports.</p>
+  {% if error %}<div role="alert" class="flash error">{{ error }}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" autocomplete="username" maxlength="32" value="{{ username }}" required>
+    {% if registering %}
+    <label for="phone">Phone number</label>
+    <input type="tel" id="phone" name="phone" autocomplete="tel" maxlength="32" value="{{ phone }}" aria-describedby="phone-hint" required>
+    <p class="hint" id="phone-hint">Enter 7 to 15 digits. Country code is optional.</p>
+    {% endif %}
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="{{ 'new-password' if registering else 'current-password' }}" {% if registering %}minlength="8" maxlength="256" placeholder="At least 8 characters"{% endif %} required>
+    {% if registering %}
+    <label for="confirm_password">Confirm password</label>
+    <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="256" required>
+    {% endif %}
+    <label class="check"><input type="checkbox" id="showPassword" autocomplete="off">Show password{% if registering %}s{% endif %}</label>
+    <button class="btn">{{ action }}</button>
+  </form>
+  {% if registering %}Already registered? <a href="/login">Log in</a>
+  {% else %}New to WebShield? <a href="/register">Create account</a>{% endif %}
+  <hr><a href="/#phishUrl">Check a link without logging in →</a>
+</section>
+{% endblock %}

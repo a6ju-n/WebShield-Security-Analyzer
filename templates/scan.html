@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Scan Website{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Website Scanner</h1>
+    <p class="muted">Check HTTPS, SSL, security headers, redirects and URL safety.</p>
+  </div>
+</div>
+
+<section class="card">
+  <h2>New Scan</h2>
+  <form id="scanForm" method="post" action="{{ url_for('scan_page') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="url">Website URL</label>
+    <div class="row">
+      <input type="text" id="url" name="url" value="{{ url }}" placeholder="https://example.com" autocomplete="off" required>
+      <button type="submit" class="btn" id="scanBtn">Scan</button>
+    </div>
+    <p class="field-error" id="urlError" hidden></p>
+    <label class="check">
+      <input type="checkbox" name="consent" id="consent" value="1">
+      <span>I own this website or have permission to assess it.</span>
+    </label>
+    <p class="hint">Tip: enter a URL without <code>http(s)://</code> to also test whether HTTP redirects to HTTPS.</p>
+  </form>
+</section>
+
+<section class="card">
+  <h2>What gets checked</h2>
+  <ul class="plain">
+    <li>Domain registration and expiry via RDAP.org for the submitted domain</li>
+    <li>HTTPS usage and SSL/TLS certificate validity</li>
+    <li>Headers: CSP, HSTS, X-Frame-Options, X-Content-Type-Options</li>
+    <li>HTTP response status and redirect chain</li>
+    <li>Phishing indicators: length, IP host, symbols, keywords and more</li>
+  </ul>
+</section>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-box"><div class="spinner"></div><p>Scanning… this can take up to 30 seconds.</p></div>
+</div>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Scan History{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Scan History</h1>
+    <p class="muted">All saved scans, newest first.</p>
+  </div>
+  <a class="btn" href="{{ url_for('scan_page') }}">+ New Scan</a>
+</div>
+
+<section class="card">
+  <form method="get" class="row filters">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search by URL…">
+    <select name="risk">
+      <option value="">All risks</option>
+      {% for level in ['Low', 'Medium', 'High'] %}
+        <option value="{{ level }}" {% if risk == level %}selected{% endif %}>{{ level }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn secondary" type="submit">Filter</button>
+  </form>
+
+  {% if scans %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Website</th><th>Score</th><th>Risk</th><th>Phishing</th><th>P / W / F</th><th>Date</th><th></th></tr></thead>
+      <tbody>
+      {% for s in scans %}
+        <tr>
+          <td class="muted">{{ s.id }}</td>
+          <td class="url-cell" title="{{ s.url }}">{{ s.url }}</td>
+          <td><strong>{{ s.score }}</strong>/100</td>
+          <td><span class="badge {{ s.risk|lower }}">{{ s.risk }}</span></td>
+          <td><span class="badge {{ s.phishing_level|lower }}">{{ s.phishing_level }}</span></td>
+          <td class="muted">{{ s.passed }} / {{ s.warnings }} / {{ s.failed }}</td>
+          <td class="muted">{{ s.created_at }}</td>
+          <td class="actions">
+            <a href="{{ url_for('report', scan_id=s.id) }}">Report</a>
+            <form method="post" action="{{ url_for('delete_scan_route', scan_id=s.id) }}" data-confirm="Delete this scan?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="link-btn danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{{ url_for('clear_history') }}" data-confirm="Delete ALL scan history? This cannot be undone." class="clear-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn danger">Clear all history</button>
+  </form>
+  {% else %}
+    <p class="muted empty">No scans found.</p>
+  {% endif %}
+</section>
+{% endblock %}

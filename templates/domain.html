@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Find my domain{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Find my domain</h1>
+    <p class="muted">Look up your registrar, registration dates, domain expiry and name servers.</p>
+  </div>
+</div>
+<section class="card">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="domain">Domain name or website URL</label>
+    <div class="row">
+      <input type="text" name="domain" id="domain" value="{{ value }}" placeholder="example.com" maxlength="2048" required spellcheck="false" autocomplete="off">
+      <button class="btn">Find domain details</button>
+    </div>
+    <p class="hint">Only the registered domain is sent to RDAP.org and the registry. This lookup does not visit the website.</p>
+  </form>
+</section>
+{% if details %}{% include "_domain_details.html" %}{% endif %}
+{% endblock %}

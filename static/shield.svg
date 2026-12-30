@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 520">
+ <defs>
+  <radialGradient id="halo"><stop stop-color="#00ffc8" stop-opacity=".32"/><stop offset="1" stop-color="#00dabb" stop-opacity="0"/></radialGradient>
+  <linearGradient id="rim" x2=".8" y2="1"><stop stop-color="#e0fff5"/><stop offset=".24" stop-color="#46ffdf"/><stop offset=".58" stop-color="#097d81"/><stop offset=".84" stop-color="#35f8d1"/><stop offset="1" stop-color="#c2fff4"/></linearGradient>
+  <linearGradient id="glass" x2=".3" y2="1"><stop stop-color="#279c98"/><stop offset=".46" stop-color="#0b4e5a"/><stop offset="1" stop-color="#052132"/></linearGradient>
+  <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#76ffea" opacity=".45"/></pattern>
+  <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="9"/></filter>
+  <path id="shield" d="M300 100 Q361 138 425 146 L425 228 Q425 340 300 404 Q175 340 175 228 L175 146 Q239 138 300 100Z"/>
+  <path id="tick" d="M239 243l42 42 81-86" fill="none" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="light"><circle r="11" fill="#03ffca" filter="url(#glow)"/><circle r="4" fill="#74ffe0"/></g>
+ </defs>
+ <ellipse cx="300" cy="260" rx="300" ry="260" fill="url(#halo)"/>
+ <g stroke="#41f5d0" fill="none" opacity=".34">
+  <circle cx="300" cy="254" r="220" stroke-dasharray="1 8" stroke-width="3"/>
+  <circle cx="300" cy="254" r="191"/>
+  <circle cx="300" cy="254" r="173" stroke-dasharray="5 10"/>
+  <path d="M300 14V490M28 254H572" stroke-dasharray="3 7"/>
+  <ellipse cx="300" cy="254" rx="278" ry="92" transform="rotate(-26 300 254)"/>
+  <ellipse cx="300" cy="254" rx="270" ry="98" transform="rotate(26 300 254)"/>
+ </g>
+ <circle cx="300" cy="254" r="189" fill="url(#dots)" opacity=".5"/>
+ <use xlink:href="#light" x="127" y="173"/><use xlink:href="#light" x="473" y="335"/>
+ <use xlink:href="#light" x="504" y="171"/><use xlink:href="#light" x="168" y="430"/>
+ <use xlink:href="#light" x="73" y="294"/><use xlink:href="#light" x="375" y="78"/>
+ <use xlink:href="#shield" fill="none" stroke="#05ffd0" stroke-width="12" filter="url(#glow)"/>
+ <use xlink:href="#shield" fill="url(#glass)" stroke="url(#rim)" stroke-width="9"/>
+ <use xlink:href="#shield" transform="translate(30 25) scale(.9)" fill="#062531" fill-opacity=".47" stroke="#6bffe8" stroke-width="2"/>
+ <path d="M300 116V388Q188 330 188 230V156Q248 147 300 116" fill="url(#rim)" opacity=".17"/>
+ <use xlink:href="#tick" stroke="#00ffca" filter="url(#glow)"/>
+ <use xlink:href="#tick" stroke="url(#rim)"/>
+ <ellipse cx="300" cy="455" rx="116" ry="13" fill="url(#halo)"/>
+</svg>

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Report #{{ scan.id }}{% endblock %}
+{% block content %}
+{% set r = scan.result %}
+<div class="page-head">
+  <div>
+    <h1>Security Report</h1>
+    <p class="muted">{{ r.url }} · scanned {{ scan.created_at }} · report #{{ scan.id }}</p>
+  </div>
+  <div class="head-actions no-print">
+    <button class="btn secondary" onclick="window.print()">Print</button>
+    <a class="btn secondary" href="{{ url_for('report_download', scan_id=scan.id) }}">JSON</a>
+    <a class="btn" href="{{ url_for('scan_page', url=r.url) }}">Rescan</a>
+  </div>
+</div>
+
+<section class="card summary">
+  <div class="gauge {{ r.risk|lower }}" data-score="{{ r.score }}" style="--score: {{ r.score }}"><span>{{ r.score }}</span></div>
+  <div class="summary-info">
+    <div class="summary-title">Security Score <small>/ 100</small></div>
+    <div>Overall risk: <span class="badge big {{ r.risk|lower }}">{{ r.risk }} Risk</span></div>
+    <div class="counts">
+      <span class="count pass">{{ r.passed }} Passed</span>
+      <span class="count warn">{{ r.warnings }} Warnings</span>
+      <span class="count fail">{{ r.failed }} Failed</span>
+    </div>
+    <p class="muted">Final URL: {{ r.final_url }} · HTTP {{ r.status_code }} · {{ r.response_ms }} ms</p>
+  </div>
+</section>
+
+{% if r.domain %}
+  {% set details = r.domain %}
+  {% include "_domain_details.html" %}
+{% else %}
+  <p><a href="{{ url_for('domain_page') }}">Look up domain registration and expiry</a></p>
+{% endif %}
+
+{% for status, label in [('fail', 'Failed Checks'), ('warn', 'Warnings'), ('pass', 'Passed Checks')] %}
+  {% set items = r.checks | selectattr('status', 'equalto', status) | list %}
+  {% if items %}
+  <section class="card">
+    <h2><span class="dot {{ status }}"></span>{{ label }} ({{ items|length }})</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Check</th><th>Details</th>{% if status != 'pass' %}<th>Recommendation</th>{% endif %}<th>Points</th></tr></thead>
+        <tbody>
+        {% for c in items %}
+          <tr>
+            <td><strong>{{ c.name }}</strong><br><span class="muted small">{{ c.category }}</span></td>
+            <td>{{ c.detail }}</td>
+            {% if status != 'pass' %}<td>{{ c.fix }}</td>{% endif %}
+            <td class="nowrap">{{ c.points }} / {{ c.max_points }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+{% endfor %}
+
+<section class="card">
+  <h2>Phishing Analysis</h2>
+  <p>URL risk: <span class="badge {{ r.phishing.level|lower }}">{{ r.phishing.level }}</span>
+     <span class="muted">indicator score {{ r.phishing.score }}/100 (higher = more suspicious)</span></p>
+  <div class="bar"><div class="bar-fill {{ r.phishing.level|lower }}" style="width: {{ r.phishing.score }}%"></div></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Indicator</th><th>Result</th><th>Details</th></tr></thead>
+      <tbody>
+      {% for i in r.phishing.indicators %}
+        <tr>
+          <td>{{ i.name }}</td>
+          <td><span class="badge {{ i.status }}">{{ {'pass': 'OK', 'warn': 'Suspicious', 'fail': 'Risky'}[i.status] }}</span></td>
+          <td>{{ i.detail }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Heuristics only. A flagged URL is not necessarily malicious, and a clean one is not guaranteed safe.</p>
+</section>
+
+<section class="card two-col">
+  <div>
+    <h2>Redirect Chain</h2>
+    <ol class="chain">
+      {% for hop in r.redirect_chain %}
+        <li><span class="badge neutral">{{ hop.status }}</span> {{ hop.url }}</li>
+      {% endfor %}
+    </ol>
+    <h2>SSL / TLS</h2>
+    {% if r.ssl.available and r.ssl.valid %}
+      <ul class="plain">
+        <li>Protocol: {{ r.ssl.protocol }}</li>
+        <li>Issuer: {{ r.ssl.issuer }}</li>
+        <li>Expires: {{ r.ssl.expires }} ({{ r.ssl.days_left }} days)</li>
+      </ul>
+    {% else %}
+      <p class="muted">{{ r.ssl.error }}</p>
+    {% endif %}
+  </div>
+  <div>
+    <h2>Response Headers</h2>
+    {% if r.headers %}
+    <div class="table-wrap">
+      <table>
+        <tbody>
+        {% for k, v in r.headers.items() %}
+          <tr><td class="nowrap"><code>{{ k }}</code></td><td class="wrap">{{ v }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="muted">No notable headers returned.</p>{% endif %}
+  </div>
+</section>
+{% endblock %}

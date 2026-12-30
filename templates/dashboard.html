@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% if not_found %}<div class="flash error">That page was not found.</div>{% endif %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">Overview of your website security scans.</p>
+  </div>
+  <a class="btn" href="{{ url_for('scan_page') }}">+ New Scan</a>
+</div>
+
+<section class="stats">
+  <div class="card stat"><span class="stat-label">Total Scans</span><span class="stat-value">{{ stats.total }}</span></div>
+  <div class="card stat"><span class="stat-label">Average Score</span><span class="stat-value">{{ stats.avg_score }}<small>/100</small></span></div>
+  <div class="card stat low"><span class="stat-label">Low Risk</span><span class="stat-value">{{ stats.risk_counts.Low }}</span></div>
+  <div class="card stat medium"><span class="stat-label">Medium Risk</span><span class="stat-value">{{ stats.risk_counts.Medium }}</span></div>
+  <div class="card stat high"><span class="stat-label">High Risk</span><span class="stat-value">{{ stats.risk_counts.High }}</span></div>
+</section>
+
+{% if stats.total %}
+<section class="card">
+  <h2>Risk Distribution</h2>
+  <div class="dist">
+    {% for level in ['Low', 'Medium', 'High'] %}
+      {% set n = stats.risk_counts[level] %}
+      <div class="dist-row">
+        <span class="dist-label">{{ level }}</span>
+        <div class="bar"><div class="bar-fill {{ level|lower }}" style="width: {{ (n / stats.total * 100)|round }}%"></div></div>
+        <span class="dist-n">{{ n }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>Recent Scans</h2><a href="{{ url_for('history') }}">View all</a></div>
+  {% if recent %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Website</th><th>Score</th><th>Risk</th><th>Phishing</th><th>Date</th><th></th></tr></thead>
+      <tbody>
+      {% for s in recent %}
+        <tr>
+          <td class="url-cell" title="{{ s.url }}">{{ s.hostname or s.url }}</td>
+          <td><strong>{{ s.score }}</strong>/100</td>
+          <td><span class="badge {{ s.risk|lower }}">{{ s.risk }}</span></td>
+          <td><span class="badge {{ s.phishing_level|lower }}">{{ s.phishing_level }}</span></td>
+          <td class="muted">{{ s.created_at }}</td>
+          <td><a href="{{ url_for('report', scan_id=s.id) }}">Report</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted empty">No scans yet. <a href="{{ url_for('scan_page') }}">Run your first scan</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

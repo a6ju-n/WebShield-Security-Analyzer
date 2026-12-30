@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not_found %}<div class="flash error">That page was not found.</div>{% endif %}
+<section class="hero">
+  <div class="copy">
+    <div class="kicker"><i></i> Phishing detection</div>
+    <h1>Check before<br>you <em>click.</em></h1>
+    <p>Spot suspicious links before you open them. Paste a URL to check for signs of phishing.</p>
+    <div class="checker">
+      <svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>
+      <input type="text" id="phishUrl" aria-label="URL to check for phishing" placeholder="Paste a link here" autocomplete="off" spellcheck="false" inputmode="url">
+      <button class="btn" id="phishBtn">Check URL <span>→</span></button>
+    </div>
+    <div class="note"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>No login required · We never visit the link</div>
+    <div id="phishResult" class="phish-result" role="status" hidden></div>
+  </div>
+  <img src="/static/shield.svg" alt="">
+</section>
+<section class="promo">
+  <div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M2 5V2h3m14 0h3v3M2 19v3h3m14 0h3v-3"/></svg></div>
+  <div><h2>Website security scanner</h2><p>Check your site’s HTTPS, certificates, security headers and redirects.</p></div>
+  <a class="outline" href="/scan">{{ 'Open scanner' if member else 'Log in to scan' }} <span>→</span></a>
+</section>
+<section id="how">
+  <h2>How it works</h2>
+  <p>WebShield examines the URL text for warning signs such as unusual domains, misleading keywords and suspicious symbols. Review the flagged indicators before deciding whether to open the link.</p>
+  <p>For a full website scan, log in and confirm you have permission to test the site. WebShield connects to the website and saves the report in your account.</p>
+</section>
+{% endblock %}
+

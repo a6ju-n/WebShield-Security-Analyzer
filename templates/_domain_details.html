@@ -1,0 +1,31 @@
+<section class="card domain-details">
+  <div class="card-head">
+    <h2>Domain details{% if details.name %} · {{ details.name }}{% endif %}</h2>
+    {% if details.checked %}<small class="muted">Checked {{ details.checked }}</small>{% endif %}
+  </div>
+  {% if details.host and details.host != details.name %}
+    <p>For {{ details.host }}, these dates apply to the parent domain {{ details.name }}. Subdomain service dates may differ.</p>
+  {% endif %}
+  {% if details.error %}
+    <p role="alert">{{ details.error }}</p>
+  {% else %}
+    <dl>
+      <div>
+        <dt>Domain expiry</dt>
+        <dd>{{ details.expiry or 'Not published' }}
+          {% if details.expiry %}
+            {% if details.past_expiry %}<span class="badge high">Expiry date passed</span>
+            {% elif details.days_left == 0 %}<span class="badge medium">Today</span>
+            {% else %}<span class="badge {{ 'medium' if details.days_left <= 30 else 'low' }}">{{ details.days_left }} day{{ 's' if details.days_left != 1 }} left at lookup</span>{% endif %}
+          {% endif %}
+        </dd>
+      </div>
+      <div><dt>Registrar</dt><dd>{{ details.registrar or 'Not published' }}</dd></div>
+      <div><dt>Registered</dt><dd>{{ details.registered or 'Not published' }}</dd></div>
+      <div><dt>Last updated</dt><dd>{{ details.updated or 'Not published' }}</dd></div>
+      <div><dt>Name servers</dt><dd>{{ details.nameservers | join(', ') or 'Not published' }}</dd></div>
+      <div><dt>Registry status</dt><dd>{{ details.status | join(', ') or 'Not published' }}</dd></div>
+    </dl>
+    <p class="hint">Domain registration expiry is separate from SSL certificate expiry. Confirm renewal dates with your registrar.</p>
+  {% endif %}
+</section>

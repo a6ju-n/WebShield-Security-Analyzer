@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Home{% endblock %} · WebShield</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+{% set member = session.get('user_id') %}
+<header class="no-print">
+  <div class="shell">
+    <a class="logo" href="/"><svg width="34" height="38" viewBox="0 0 32 36" fill="none"><path d="M16 2Q22 6 29 7V16Q29 27 16 34Q3 27 3 16V7Q10 6 16 2Z" stroke="currentColor" stroke-width="3"/><path d="M9 17l5 5 9-10" stroke="currentColor" stroke-width="3"/></svg>WebShield</a>
+    <nav>
+      {% for endpoint,label in [('index','Home'),('scan_page','Website scanner'),('domain_page','Find my domain'),('dashboard','Dashboard'),('history','History')] %}
+        {% if member or endpoint not in ('dashboard','history') %}
+        <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endif %}
+      {% endfor %}
+      {% if not member %}<a href="/#how">How it works</a>{% endif %}
+    </nav>
+    {% if member %}
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="outline">Log out</button>
+    </form>
+    {% else %}
+    <a class="outline" href="/login">Log in <span>↗</span></a>
+    {% endif %}
+  </div>
+</header>
+<main class="content">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ category }}">{{ message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
